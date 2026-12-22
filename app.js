@@ -1906,12 +1906,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Scroll header effect (passive — less main-thread work on iOS)
   const header = document.querySelector(".main-header");
   if (header) {
+    let lastState;
     const handleScroll = () => {
-      if (window.scrollY > 50) {
-        header.classList.add("scrolled");
-      } else {
-        header.classList.remove("scrolled");
-      }
+      const scrolled = window.scrollY > 50;
+      if (scrolled === lastState) return;
+      lastState = scrolled;
+      header.classList.toggle("scrolled", scrolled);
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
@@ -1980,8 +1980,6 @@ function renderBestsellers() {
   bestsellersGrid.innerHTML = '';
   listToRender.forEach(p => bestsellersGrid.appendChild(createProductCardElement(p)));
   attachCardEvents(bestsellersGrid);
-  bestsellersGrid.querySelectorAll('.reveal-item').forEach(el => el.classList.add('revealed'));
-  refreshScrollReveal();
 }
 
 function renderSkeletons() {
@@ -2014,9 +2012,7 @@ const CATALOG_CATEGORY_ORDER = [
   { id: "on_order", i18nKey: "catalog_cat_on_order", defaultTitle: "На заказ" }
 ];
 
-let isScrollingFromTabClick = false;
 let scrollSpyObserver = null;
-let catalogTimeout;
 
 // Render Continuous Catalog Feed
 function renderCatalog() {
@@ -2090,15 +2086,7 @@ function renderCatalog() {
       endCard.appendChild(nameH4);
       endCard.appendChild(arrowSpan);
 
-      endCard.addEventListener("click", () => {
-        const nextGroup = document.getElementById(`cat-group-${nextCat.id}`);
-        if (nextGroup) {
-          const stickyHeaderHeight = window.innerWidth <= 768 ? 120 : 145;
-          const targetY = nextGroup.getBoundingClientRect().top + window.pageYOffset - stickyHeaderHeight;
-          window.scrollTo({ top: targetY, behavior: "smooth" });
-          setActiveTabButton(nextCat.id, true);
-        }
-      });
+      endCard.addEventListener("click", () => goToCatalogCategory(nextCat.id));
 
       gridDiv.appendChild(endCard);
     }
@@ -2108,9 +2096,19 @@ function renderCatalog() {
   });
 
   attachCardEvents(catalogGrid);
-  catalogGrid.querySelectorAll('.reveal-item').forEach(el => el.classList.add('revealed'));
-  refreshScrollReveal();
   setupCatalogScrollSpy();
+}
+
+function goToCatalogCategory(category) {
+  const group = document.getElementById(`cat-group-${category}`);
+  const tabs = document.querySelector(".catalog-tabs");
+  if (!group || !tabs) return;
+  const offset = (parseFloat(getComputedStyle(tabs).top) || 80) + tabs.offsetHeight + 12;
+  const distance = group.getBoundingClientRect().top - offset;
+  const instant = Math.abs(distance) > window.innerHeight * 2 ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  setActiveTabButton(category);
+  window.scrollTo({ top: window.scrollY + distance, behavior: instant ? "instant" : "smooth" });
 }
 
 function setupCatalogScrollSpy() {
@@ -2122,52 +2120,25 @@ function setupCatalogScrollSpy() {
   const groups = document.querySelectorAll(".catalog-category-group");
   if (!groups || groups.length === 0) return;
 
-  const handleIntersect = (entries) => {
-    if (isScrollingFromTabClick) return;
-
-    let currentCategory = null;
-    let maxIntersectionRatio = 0;
-
-    entries.forEach(entry => {
-      if (entry.isIntersecting && entry.intersectionRatio > maxIntersectionRatio) {
-        maxIntersectionRatio = entry.intersectionRatio;
-        currentCategory = entry.target.getAttribute("data-category");
-      }
-    });
-
-    if (!currentCategory && window.innerWidth > 768) {
-      const headerOffset = 150;
-      let closestCategory = null;
-      let minDistance = Infinity;
-
-      groups.forEach(g => {
-        const rect = g.getBoundingClientRect();
-        const dist = Math.abs(rect.top - headerOffset);
-        if (rect.top <= window.innerHeight && rect.bottom >= headerOffset) {
-          if (dist < minDistance) {
-            minDistance = dist;
-            closestCategory = g.getAttribute("data-category");
-          }
-        }
-      });
-
-      if (closestCategory) currentCategory = closestCategory;
-    }
-
-    if (currentCategory) {
-      setActiveTabButton(currentCategory, false);
-    }
-  };
-
-  const isMobile = window.innerWidth <= 768;
-  scrollSpyObserver = new IntersectionObserver(handleIntersect, {
-    root: isMobile ? catalogGrid : null,
-    rootMargin: isMobile ? "0px -20% 0px -20%" : "-120px 0px -40% 0px",
-    threshold: [0.15, 0.4, 0.7]
+  // Следим за узкой полосой под вкладками. Даже очень длинный раздел
+  // пересекает её без пересчёта координат всех карточек при прокрутке.
+  const line = Math.min(200, window.innerHeight - 2);
+  scrollSpyObserver = new IntersectionObserver(entries => {
+    const current = entries.find(entry => entry.isIntersecting);
+    if (current) setActiveTabButton(current.target.dataset.category, false);
+  }, {
+    rootMargin: `-${line}px 0px -${window.innerHeight - line - 1}px 0px`,
+    threshold: 0
   });
 
   groups.forEach(g => scrollSpyObserver.observe(g));
 }
+
+let catalogResizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(catalogResizeTimer);
+  catalogResizeTimer = setTimeout(setupCatalogScrollSpy, 150);
+});
 
 function setActiveTabButton(category, scrollTabIntoView = true) {
   const tabButtons = document.querySelectorAll(".catalog-tabs .tab-btn");
@@ -2183,7 +2154,11 @@ function setActiveTabButton(category, scrollTabIntoView = true) {
   });
 
   if (activeBtn && scrollTabIntoView) {
-    activeBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    // Двигаем только ленту вкладок, не прерывая вертикальную прокрутку страницы.
+    const rail = activeBtn.parentElement;
+    if (rail.scrollWidth > rail.clientWidth) {
+      rail.scrollLeft = activeBtn.offsetLeft - (rail.clientWidth - activeBtn.offsetWidth) / 2;
+    }
   }
 
   applyCatalogSectionTheme(category);
@@ -2233,7 +2208,7 @@ function formatProductData(p) {
   const tUnit = window.i18n ? window.i18n.t(getUnitTranslationKey(unit)) : unit;
 
   const isOutOfStock = isProductOutOfStock({ inStock, stock });
-  const cardClass = isOutOfStock ? "product-card out-of-stock reveal-item" : "product-card reveal-item";
+  const cardClass = isOutOfStock ? "product-card out-of-stock" : "product-card";
   const tOutOfStock = window.i18n ? window.i18n.t("catalog_out_of_stock") : "Нет в наличии";
 
   let priceText = "";
@@ -2305,14 +2280,11 @@ function createProductCardElement(p) {
 
   const imgElement = document.createElement('img');
   imgElement.alt = tName;
-  imgElement.className = "lazy-image loading";
+  imgElement.className = "lazy-image";
   imgElement.setAttribute('loading', 'lazy');
   imgElement.width = 360;
   imgElement.height = 360;
   imgElement.decoding = "async";
-  const finishLoading = () => imgElement.classList.remove("loading");
-  imgElement.addEventListener("load", finishLoading, { once: true });
-  imgElement.addEventListener("error", finishLoading, { once: true });
   imgElement.src = image;
   imgWrapper.appendChild(imgElement);
   cardDiv.appendChild(imgWrapper);
@@ -2690,23 +2662,7 @@ function setupEventListeners() {
   tabButtons.forEach(btn => {
     btn.addEventListener("click", () => {
       triggerHapticFeedback();
-      const category = btn.getAttribute("data-category");
-      setActiveTabButton(category, true);
-
-      const targetGroup = document.getElementById(`cat-group-${category}`);
-      if (targetGroup) {
-        isScrollingFromTabClick = true;
-        const stickyHeaderHeight = window.innerWidth <= 768 ? 120 : 145;
-        const targetY = targetGroup.getBoundingClientRect().top + window.pageYOffset - stickyHeaderHeight;
-        window.scrollTo({
-          top: targetY,
-          behavior: "smooth"
-        });
-
-        setTimeout(() => {
-          isScrollingFromTabClick = false;
-        }, 850);
-      }
+      goToCatalogCategory(btn.dataset.category);
     });
   });
 
@@ -2921,7 +2877,7 @@ function closeProductPreview() {
     document.documentElement.classList.remove("modal-open");
     document.body.classList.remove("modal-open");
     document.body.style.top = "";
-    window.scrollTo(0, bodyScrollLockY);
+    window.scrollTo({top: bodyScrollLockY, behavior: "instant"});
   }
   activePreviewProductId = null;
 }
@@ -4522,7 +4478,7 @@ function unlockBodyScroll() {
   document.documentElement.classList.remove("modal-open");
   document.body.classList.remove("modal-open");
   document.body.style.top = "";
-  window.scrollTo(0, bodyScrollLockY);
+  window.scrollTo({top: bodyScrollLockY, behavior: "instant"});
 }
 
 function openModal(modal, overlay) {
@@ -5934,15 +5890,11 @@ function initContactsMap(el) {
       zoomControl: false,
       attributionControl: false,
       scrollWheelZoom: false,
+      dragging: !L.Browser.touch,
+      touchZoom: false,
     });
 
     L.control.zoom({ position: "bottomright" }).addTo(contactsMapInstance);
-
-    // Enable wheel zoom only while map is focused/hovered (less page-scroll fight)
-    el.addEventListener("mouseenter", () => contactsMapInstance.scrollWheelZoom.enable());
-    el.addEventListener("mouseleave", () => contactsMapInstance.scrollWheelZoom.disable());
-    el.addEventListener("focusin", () => contactsMapInstance.scrollWheelZoom.enable());
-    el.addEventListener("focusout", () => contactsMapInstance.scrollWheelZoom.disable());
 
     updateContactsMapTheme(document.body.classList.contains("dark-theme"));
 

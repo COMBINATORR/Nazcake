@@ -40,6 +40,72 @@ async function start({ blockedStorage = false, client = null } = {}) {
 
 afterEach(() => win?.close());
 
+test("карта не перехватывает прокрутку при наведении и фокусе", async () => {
+  await start();
+  const enable = jest.fn();
+  const map = {scrollWheelZoom: {enable}, invalidateSize() {}};
+  const marker = {bindPopup() {return this;}, openPopup() {}};
+  win.L = {
+    Browser: {touch: true},
+    map: jest.fn(() => map),
+    control: {zoom: () => ({addTo() {}})},
+    tileLayer: () => ({addTo: () => ({on() {}})}),
+    divIcon() {},
+    marker: () => ({addTo: () => marker})
+  };
+  const el = byId("contacts-map");
+  win.initContactsMap(el);
+  expect(win.L.map).toHaveBeenCalledWith(el, expect.objectContaining({
+    scrollWheelZoom: false, dragging: false, touchZoom: false
+  }));
+  for (const type of ["mouseenter", "focusin"]) el.dispatchEvent(new win.Event(type));
+  expect(enable).not.toHaveBeenCalled();
+});
+
+test("переход к дальнему разделу учитывает закреплённую ленту и не прокручивает страницу дважды", async () => {
+  await start();
+  const tabs = win.document.querySelector(".catalog-tabs");
+  const button = tabs.querySelector('[data-category="cakes"]');
+  const cakes = byId("cat-group-cakes");
+  tabs.style.top = "80px";
+  Object.defineProperties(tabs, {
+    offsetHeight: {value: 64}, scrollWidth: {value: 1200}, clientWidth: {value: 360}
+  });
+  Object.defineProperties(button, {offsetLeft: {value: 820}, offsetWidth: {value: 80}});
+  cakes.getBoundingClientRect = () => ({top: 8000});
+  button.scrollIntoView = jest.fn();
+  button.click();
+  expect(button.scrollIntoView).not.toHaveBeenCalled();
+  expect(tabs.scrollLeft).toBe(680);
+  expect(win.scrollTo).toHaveBeenCalledTimes(1);
+  expect(win.scrollTo).toHaveBeenCalledWith({top: 7844, behavior: "instant"});
+  expect(button.classList.contains("active")).toBe(true);
+});
+
+test("при закрытии карточки сохраняется позиция в длинном каталоге", async () => {
+  await start();
+  win.scrollY = 13700;
+  byId("catalog-grid").querySelector(".btn-preview").click();
+  expect(win.document.body.classList.contains("modal-open")).toBe(true);
+  byId("close-preview-btn").click();
+  expect(win.document.body.classList.contains("modal-open")).toBe(false);
+  expect(win.scrollTo).toHaveBeenLastCalledWith({top: 13700, behavior: "instant"});
+});
+
+test("при смене раздела вручную подсветка не двигает страницу", async () => {
+  await start();
+  let onSection;
+  win.IntersectionObserver = class {
+    constructor(callback) { onSection = callback; }
+    observe() {}
+  };
+  win.setupCatalogScrollSpy();
+  const cakes = byId("cat-group-cakes");
+  onSection([{target: cakes, isIntersecting: true, intersectionRatio: 0.001}]);
+  expect(win.document.querySelector(".catalog-tabs .active").dataset.category).toBe("cakes");
+  expect(win.scrollTo).not.toHaveBeenCalled();
+});
+
 function fillOrder() {
   const product = win.shop.products.find(p => p.inStock !== false && p.stock !== 0);
   win.shop.addToCart(product, 1);
