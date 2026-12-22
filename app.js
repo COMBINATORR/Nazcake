@@ -14,36 +14,6 @@ function generateSecureOrderId(prefix) {
   return prefix + Math.floor(100000 + randomNum * 900000);
 }
 
-// Block pinch / multi-touch zoom (viewport + CSS cover most cases; iOS needs gesture events)
-(function () {
-  const prevent = (e) => {
-    e.preventDefault();
-  };
-
-  // Safari iOS gesture events (not in all browsers)
-  ["gesturestart", "gesturechange", "gestureend"].forEach((type) => {
-    document.addEventListener(type, prevent, { passive: false });
-  });
-
-  // Multi-finger touch (pinch) — allow single-finger scroll
-  document.addEventListener(
-    "touchmove",
-    (e) => {
-      if (e.touches && e.touches.length > 1) prevent(e);
-    },
-    { passive: false }
-  );
-
-  // Ctrl/⌘ + wheel zoom (desktop trackpads / accessibility — keep page scale constant)
-  document.addEventListener(
-    "wheel",
-    (e) => {
-      if (e.ctrlKey) prevent(e);
-    },
-    { passive: false }
-  );
-})();
-
 // Premium Page Preloader — hide after JS is ready, never hang on window.load
 // (window.load waits for every image/font/video → long stuck preloader on slow networks)
 // Inline failsafe in index.html also calls window.__nazcakeHidePreloader after 2.8s.
@@ -94,7 +64,11 @@ const PRODUCT_IMAGES_BUCKET = "product-images";
 
 let supabaseClient = null;
 if (typeof window !== 'undefined' && window.supabase && SUPABASE_ANON_KEY !== "YOUR_SUPABASE_ANON_KEY") {
-  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  try {
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  } catch (error) {
+    console.warn("Не удалось инициализировать облачный каталог", error);
+  }
 }
 
 // Product Catalog Data
@@ -1650,11 +1624,16 @@ async function loadProducts() {
   }
 
   try {
-    const { data, error } = await supabaseClient
+    const query = supabaseClient
       .from('products')
       .select('*')
       // All rows share the same created_at → order was random after UPDATE; id is only a stable secondary key
       .order('id', { ascending: true });
+    // При затянувшемся запросе используем встроенный каталог.
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" && typeof query.abortSignal === "function") {
+      query.abortSignal(AbortSignal.timeout(7000));
+    }
+    const { data, error } = await query;
 
     if (error) throw error;
 
@@ -1683,8 +1662,6 @@ async function loadProducts() {
       // Local overrides + restore intended catalog positions (static list order)
       products = sortProductsStable(applyLocalProductOverrides(fromServer));
       console.log("Successfully loaded products from Supabase:", products.length);
-      renderBestsellers();
-      renderCatalog();
     } else {
       console.log("Supabase products table is empty. Using local products fallback.");
       loadCustomProductsLocalFallback();
@@ -1771,7 +1748,11 @@ async function saveOrderToSupabase(order) {
 
 async function refreshAdminDashboard() {
   await Promise.all([
-    loadProducts().then(() => renderAdminCatalog()),
+    loadProducts().then(() => {
+      renderBestsellers();
+      renderCatalog();
+      renderAdminCatalog();
+    }),
     loadOrdersFromSupabase().then(() => renderAdminOrders())
   ]);
 }
@@ -1781,7 +1762,11 @@ let cart = [];
 try {
   const savedCart = localStorage.getItem("nazcake_cart");
   if (savedCart) {
-    cart = JSON.parse(savedCart);
+    const items = JSON.parse(savedCart);
+    if (Array.isArray(items)) {
+      cart = items.filter(item => item?.product?.id && typeof item.product.name === "string" &&
+        Number.isInteger(item.qty) && item.qty > 0 && Number.isFinite(item.price ?? item.product.price));
+    }
   }
 } catch (e) {
   console.warn("Failed to load cart from localStorage:", e);
@@ -1894,9 +1879,7 @@ function getSizeOptionLabel(sizeKey) {
 // Init App
 document.addEventListener("DOMContentLoaded", async () => {
   setupSiteDialog();
-  await loadProducts();
-  renderBestsellers();
-  renderCatalog();
+  const catalogReady = loadProducts();
   setupEventListeners();
   setupDeliveryCalculator();
   initAutocomplete("delivery-address");
@@ -1910,11 +1893,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   initScrollReveal();
   setupKaspiQrCheckout();
   setupThemeToggler();
-  setupBestsellersCarousel();
   setupCategoryStage();
   setupLazyHeroVideo();
   setupContactsMapLazy();
   setupRuntimePerformance();
+
+  await catalogReady;
+  renderBestsellers();
+  renderCatalog();
+  setupBestsellersCarousel();
 
   // Scroll header effect (passive — less main-thread work on iOS)
   const header = document.querySelector(".main-header");
@@ -2127,6 +2114,7 @@ function renderCatalog() {
 }
 
 function setupCatalogScrollSpy() {
+  if (typeof IntersectionObserver === "undefined") return;
   if (scrollSpyObserver) {
     scrollSpyObserver.disconnect();
   }
@@ -2316,15 +2304,16 @@ function createProductCardElement(p) {
   }
 
   const imgElement = document.createElement('img');
-  imgElement.src = image;
   imgElement.alt = tName;
   imgElement.className = "lazy-image loading";
   imgElement.setAttribute('loading', 'lazy');
   imgElement.width = 360;
   imgElement.height = 360;
-  imgElement.onload = function() {
-    this.classList.remove('loading');
-  };
+  imgElement.decoding = "async";
+  const finishLoading = () => imgElement.classList.remove("loading");
+  imgElement.addEventListener("load", finishLoading, { once: true });
+  imgElement.addEventListener("error", finishLoading, { once: true });
+  imgElement.src = image;
   imgWrapper.appendChild(imgElement);
   cardDiv.appendChild(imgWrapper);
 
@@ -2652,23 +2641,6 @@ function animateFlyToCart(cardElement, buttonElement) {
 
 // Attach Events (Preview click, stepper click, add click) to Rendered Cards
 function attachCardEvents(gridElement) {
-  // Remove loading blur class if image is already cached/loaded
-  gridElement.querySelectorAll(".lazy-image").forEach(img => {
-    if (img.complete && img.naturalWidth > 0) {
-      img.classList.remove("loading");
-    } else {
-      img.addEventListener("load", () => {
-        img.classList.remove("loading");
-      });
-      // Failsafe timeout to clear loading blur if event missed
-      setTimeout(() => {
-        if (img.complete) {
-          img.classList.remove("loading");
-        }
-      }, 300);
-    }
-  });
-
   // Opening Preview Modal on image or name click
   gridElement.querySelectorAll(".btn-preview").forEach(btn => {
     btn.addEventListener("click", (e) => {
@@ -4188,7 +4160,8 @@ function toInputDateValue(date) {
 function parseLocalDate(dateStr) {
   const [y, m, d] = String(dateStr || "").split("-").map(Number);
   if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d, 0, 0, 0, 0);
+  const date = new Date(y, m - 1, d);
+  return toInputDateValue(date) === dateStr ? date : null;
 }
 
 /** Returns HH:MM slots for a given YYYY-MM-DD, skipping past times for today. */
@@ -4196,7 +4169,9 @@ function generatePickupTimeSlots(dateStr) {
   const day = parseLocalDate(dateStr);
   if (!day) return [];
   const now = new Date();
-  const isToday = day.toDateString() === now.toDateString();
+  const lastDay = new Date(now);
+  lastDay.setDate(lastDay.getDate() + PICKUP_MAX_DAYS_AHEAD);
+  if (dateStr < toInputDateValue(now) || dateStr > toInputDateValue(lastDay)) return [];
   const minTime = new Date(now.getTime() + PICKUP_PREP_BUFFER_MIN * 60 * 1000);
   const slots = [];
 
@@ -4204,7 +4179,7 @@ function generatePickupTimeSlots(dateStr) {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     const slotDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, 0, 0);
-    if (isToday && slotDate < minTime) continue;
+    if (slotDate < minTime) continue;
     slots.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
   }
   return slots;
@@ -4253,7 +4228,7 @@ function setupPickupDateLimits() {
   max.setDate(max.getDate() + PICKUP_MAX_DAYS_AHEAD);
   dateInput.min = toInputDateValue(today);
   dateInput.max = toInputDateValue(max);
-  if (!dateInput.value) {
+  if (!dateInput.value || dateInput.value < dateInput.min || dateInput.value > dateInput.max) {
     dateInput.value = toInputDateValue(today);
   }
   // If today has no slots left, jump to tomorrow
@@ -4380,7 +4355,7 @@ function saveOrderToHistory(newOrder) {
   }
 }
 
-// Handle Order Checkout Submission & Send to Telegram
+// Открываем подготовленное сообщение. Отправку подтверждает сам клиент в WhatsApp.
 async function handleCheckoutSubmit(e) {
   e.preventDefault();
 
@@ -4450,13 +4425,16 @@ async function handleCheckoutSubmit(e) {
     return;
   }
 
-  // Save customer data to localStorage
-  sessionStorage.setItem("nazcake_customer_name", name);
-  sessionStorage.setItem("nazcake_customer_phone", phone);
-  sessionStorage.setItem("nazcake_customer_address", address);
-  sessionStorage.setItem("nazcake_customer_method", method);
-  sessionStorage.setItem("nazcake_customer_pickup_date", pickupDate);
-  sessionStorage.setItem("nazcake_customer_pickup_time", pickupTime);
+  try {
+    sessionStorage.setItem("nazcake_customer_name", name);
+    sessionStorage.setItem("nazcake_customer_phone", phone);
+    sessionStorage.setItem("nazcake_customer_address", address);
+    sessionStorage.setItem("nazcake_customer_method", method);
+    sessionStorage.setItem("nazcake_customer_pickup_date", pickupDate);
+    sessionStorage.setItem("nazcake_customer_pickup_time", pickupTime);
+  } catch {
+    // При запрете хранения данных заказ можно оформить без запоминания полей.
+  }
 
   const submitBtn = document.getElementById("checkout-submit-btn");
   submitBtn.disabled = true;
@@ -4472,11 +4450,20 @@ async function handleCheckoutSubmit(e) {
   const phoneWA = "77783567221"; // Target WhatsApp number
   const waUrl = `https://wa.me/${phoneWA}?text=${encodeURIComponent(message)}`;
 
-  // Save order to history
+  let opened;
+  try {
+    opened = window.open(waUrl, "_blank");
+  } catch {
+    opened = null;
+  }
+  if (!opened) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = window.i18n ? t("cart_btn_checkout") : "Оформить заказ в WhatsApp";
+    await showAlert(window.i18n ? t("cart_whatsapp_blocked") : "Не удалось открыть WhatsApp. Разрешите всплывающие окна и попробуйте ещё раз. Корзина сохранена.");
+    return;
+  }
   const newOrder = buildOrderObject(name, phone, method, address, cart, subtotal, t, preferredTime);
   saveOrderToHistory(newOrder);
-
-  window.open(waUrl, '_blank');
   orderSucceeded();
 }
 
@@ -4491,8 +4478,7 @@ function orderSucceeded() {
 
   // Clear checkout form fields
   checkoutForm.reset();
-  checkoutAddressGroup.classList.add("hidden");
-  document.getElementById("checkout-address").removeAttribute("required");
+  updateCheckoutMethodUi("pickup");
 
   // Show Success Modal
   openModal(successModal);
@@ -5066,7 +5052,8 @@ function setupAdminPanel() {
 function getLocalOrdersHistory() {
   try {
     const saved = localStorage.getItem("nazcake_orders_history");
-    return saved ? JSON.parse(saved) : [];
+    const history = saved ? JSON.parse(saved) : [];
+    return Array.isArray(history) ? history : [];
   } catch (e) {
     console.warn("Failed to get local orders history:", e);
     return [];
@@ -5566,6 +5553,9 @@ function setupKaspiQrCheckout() {
 }
 
 function setupThemeToggler() {
+  function saveTheme(isDark) {
+    try { localStorage.setItem("nazcake_theme", isDark ? "dark" : "light"); } catch { /* Хранилище недоступно. */ }
+  }
   const headerToggle = document.getElementById("theme-toggle-btn");
   const drawerToggle = document.getElementById("drawer-theme-toggle-btn");
 
@@ -5596,7 +5586,7 @@ function setupThemeToggler() {
     if (!document.startViewTransition) {
       const isDark = document.body.classList.toggle("dark-theme");
       document.documentElement.classList.toggle("dark-theme", isDark);
-      localStorage.setItem("nazcake_theme", isDark ? "dark" : "light");
+      saveTheme(isDark);
       updateIcons(isDark);
       if (typeof updateContactsMapTheme === "function") {
         updateContactsMapTheme(isDark);
@@ -5618,7 +5608,7 @@ function setupThemeToggler() {
     const transition = document.startViewTransition(() => {
       const isDark = document.body.classList.toggle("dark-theme");
       document.documentElement.classList.toggle("dark-theme", isDark);
-      localStorage.setItem("nazcake_theme", isDark ? "dark" : "light");
+      saveTheme(isDark);
       updateIcons(isDark);
       if (typeof updateContactsMapTheme === "function") {
         updateContactsMapTheme(isDark);
@@ -5643,7 +5633,8 @@ function setupThemeToggler() {
   if (drawerToggle) drawerToggle.addEventListener("click", (e) => toggleTheme(e));
 
   // Initialize theme from localStorage or system preference
-  const savedTheme = localStorage.getItem("nazcake_theme");
+  let savedTheme;
+  try { savedTheme = localStorage.getItem("nazcake_theme"); } catch { /* Используем тему системы. */ }
   const systemPrefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
   const isDark = savedTheme === "dark" || (!savedTheme && systemPrefersDark);
 

@@ -1,0 +1,111 @@
+/** @jest-environment node */
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require(require.resolve("jsdom", { paths: [require.resolve("jest-environment-jsdom")] }));
+
+const read = name => fs.readFileSync(path.resolve(__dirname, "..", name), "utf8");
+const html = read("index.html");
+const app = read("app.js");
+const lang = read("i18n.js");
+let win;
+const byId = id => win.document.getElementById(id);
+
+// Проверяем настоящую разметку с локальными данными, без записи заказов и сетевых запросов.
+async function start({ blockedStorage = false, client = null } = {}) {
+  win = new JSDOM(html, {
+    url: "https://example.test/",
+    runScripts: "outside-only",
+    pretendToBeVisual: true
+  }).window;
+  win.matchMedia = () => ({ matches: false, addEventListener() {} });
+  win.scrollTo = jest.fn();
+  win.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ city: "Atyrau" }) }));
+  win.open = jest.fn();
+  win.HTMLMediaElement.prototype.play = jest.fn(async () => {});
+  win.HTMLMediaElement.prototype.load = jest.fn();
+  win.console.warn = jest.fn();
+  if (client) win.supabase = { createClient: () => client };
+  if (blockedStorage) {
+    for (const key of ["localStorage", "sessionStorage"]) {
+      Object.defineProperty(win, key, { get() { throw new Error("Хранилище отключено"); } });
+    }
+  } else {
+    win.localStorage.setItem("nazcake_cart", '{"items":null}');
+  }
+  win.eval(lang);
+  win.eval(app + '\nwindow.shop = {addToCart, products, generatePickupTimeSlots, parseLocalDate, toInputDateValue};');
+  await new Promise(resolve => win.addEventListener("load", resolve, {once: true}));
+  await new Promise(resolve => setImmediate(resolve));
+}
+
+afterEach(() => win?.close());
+
+function fillOrder() {
+  const product = win.shop.products.find(p => p.inStock !== false && p.stock !== 0);
+  win.shop.addToCart(product, 1);
+  byId("checkout-name").value = "Тест";
+  byId("checkout-phone").value = "+7 000 000 00 00";
+  byId("checkout-pickup-time").selectedIndex = 1;
+  expect(byId("checkout-pickup-time").value).toBeTruthy();
+  byId("checkout-form").dispatchEvent(new win.Event("submit", { cancelable: true }));
+}
+
+test("блокировка WhatsApp оставляет корзину, поля и возможность повтора", async () => {
+  await start();
+  expect(byId("catalog-grid").querySelectorAll(".product-card").length).toBeGreaterThan(20);
+  win.open.mockReturnValue(null);
+  fillOrder();
+  expect(win.open).toHaveBeenCalledTimes(1);
+  expect(byId("checkout-submit-btn").disabled).toBe(false);
+  expect(byId("checkout-name").value).toBe("Тест");
+  expect(byId("site-dialog-message").textContent).toContain("WhatsApp");
+  expect(JSON.parse(win.localStorage.getItem("nazcake_cart"))).toHaveLength(1);
+  expect(win.localStorage.getItem("nazcake_orders_history")).toBeNull();
+  byId("site-dialog-ok").click();
+  win.open.mockReturnValue({});
+  byId("checkout-form").dispatchEvent(new win.Event("submit", {cancelable:true}));
+  expect(JSON.parse(win.localStorage.getItem("nazcake_orders_history"))).toHaveLength(1);
+  expect(JSON.parse(win.localStorage.getItem("nazcake_cart"))).toEqual([]);
+  expect(byId("checkout-pickup-date").value).toBeTruthy();
+});
+
+test("оформление и смена языка работают при запрете хранения данных", async () => {
+  await start({blockedStorage:true});
+  win.i18n.setLanguage("kk");
+  win.open.mockReturnValue({});
+  fillOrder();
+  const url = new URL(win.open.mock.calls[0][0]);
+  expect(url.host).toBe("wa.me");
+  expect(url.searchParams.get("text")).toContain("Тест");
+  expect(byId("success-modal").classList.contains("open")).toBe(true);
+  expect(byId("success-modal").textContent).toContain("Жіберу");
+});
+
+test("невозможные и прошедшие даты, а также даты за пределами двух недель недоступны", async () => {
+  await start();
+  const { generatePickupTimeSlots, parseLocalDate, toInputDateValue } = win.shop;
+  expect(parseLocalDate("2026-02-30")).toBeNull();
+  for (const days of [-1, 15]) {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    expect(generatePickupTimeSlots(toInputDateValue(date))).toEqual([]);
+  }
+});
+
+test("пока сервер отвечает, форма уже работает, а каталог после ответа создаётся один раз", async () => {
+  let finish;
+  const response = new Promise(resolve => { finish = resolve; });
+  const client = {
+    from: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    order: jest.fn().mockReturnValue(response)
+  };
+  await start({ client });
+  const grid = byId("catalog-grid");
+  expect(byId("checkout-pickup-date").value).toBeTruthy();
+  const append = jest.spyOn(grid, "appendChild");
+  finish({ data: [{ ...win.shop.products[0], in_stock: true }], error: null });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(grid.children.length).toBeGreaterThan(0);
+  expect(append).toHaveBeenCalledTimes(grid.children.length);
+});

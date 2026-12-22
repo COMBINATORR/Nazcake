@@ -23,3 +23,25 @@ node_modules
 .env
 .env.*
 .git
+
+# Локальные инструменты, тесты и файлы обслуживания
+*.sql
+*.log
+*.txt
+!robots.txt
+*.test.js
+tests/
+.Jules/
+README.md
+jest.config.js
+_*.js
+check_products.js
+compress_assets.js
+crop_images.js
+delete_cake*.js
+insert_new_products.js
+process_photos*.js
+update_*.js
+verify_products.js
+Videos/Broll1.webm
+Videos/Broll2_mobile_Final_compressed.mp4

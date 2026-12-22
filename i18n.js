@@ -2,7 +2,10 @@
 
 (function () {
   // Current language tracking
-  let currentLang = localStorage.getItem("nazcake_lang") || "ru";
+  let currentLang = "ru";
+  try {
+    if (localStorage.getItem("nazcake_lang") === "kk") currentLang = "kk";
+  } catch { /* Используем русский язык по умолчанию. */ }
 
   // List of callbacks to run when language changes
   const changeCallbacks = [];
@@ -229,8 +232,9 @@
       tg_unit_pack: "уп",
 
       // Success Modal
-      success_title: "Спасибо за заказ!",
-      success_message: "Мы отправили информацию вашему менеджеру. В ближайшее время с вами свяжутся для подтверждения заказа и деталей доставки.",
+      success_title: "Заказ подготовлен",
+      success_message: "Нажмите «Отправить» в WhatsApp и дождитесь подтверждения от кондитерской.",
+      cart_whatsapp_blocked: "Не удалось открыть WhatsApp. Разрешите всплывающие окна и попробуйте ещё раз. Корзина сохранена.",
       success_btn_ok: "Отлично",
 
       // Contacts Section & Footer
@@ -1069,8 +1073,9 @@
       tg_unit_pack: "қаптама",
 
       // Success Modal
-      success_title: "Тапсырысқа рақмет!",
-      success_message: "Ақпаратты менеджерімізге жібердік. Жақын арада тапсырысты растау және жеткізу мәліметтерін нақтылау үшін сізбен байланысады.",
+      success_title: "Тапсырыс дайындалды",
+      success_message: "WhatsApp-та «Жіберу» түймесін басып, кондитерлік дүкеннің растауын күтіңіз.",
+      cart_whatsapp_blocked: "WhatsApp ашылмады. Қалқымалы терезелерге рұқсат беріп, қайталап көріңіз. Себет сақталды.",
       success_btn_ok: "Тамаша",
 
       // Contacts Section & Footer
@@ -1766,7 +1771,7 @@
   function setLanguage(lang) {
     if (lang !== "ru" && lang !== "kk") return;
     currentLang = lang;
-    localStorage.setItem("nazcake_lang", lang);
+    try { localStorage.setItem("nazcake_lang", lang); } catch { /* Язык меняется до перезагрузки страницы. */ }
     
     // Update HTML lang attribute
     document.documentElement.setAttribute("lang", lang);

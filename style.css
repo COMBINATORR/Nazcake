@@ -65,8 +65,6 @@
 html {
   scroll-behavior: smooth;
   font-size: 16px;
-  /* pan only — block pinch-zoom (manipulation still allows pinch on some browsers) */
-  touch-action: pan-x pan-y;
   /* Prevent iOS text size inflate in landscape */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -81,8 +79,6 @@ body {
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  /* pan only — full pinch-zoom off (see also viewport user-scalable=no) */
-  touch-action: pan-x pan-y;
   /* Notch / home indicator safe areas */
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
@@ -937,7 +933,7 @@ body.dark-theme .main-header.scrolled {
   min-height: 90dvh;
   overflow: hidden;
   /* Allow vertical page scroll; horizontal swipe handled in JS */
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   -webkit-user-select: none;
   user-select: none;
   /* Multi-stop palette: main glow + side wash + top accent (set per category in JS) */
@@ -4474,7 +4470,7 @@ body.modal-open .admin-catalog-list,
 body.modal-open .admin-orders-list {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
 /* Modal Styling */
@@ -4506,7 +4502,7 @@ body.modal-open .admin-orders-list {
 }
 
 .modal-overlay.open .modal-container {
-  touch-action: pan-y; /* product card content can scroll */
+  touch-action: pan-y pinch-zoom; /* product card content can scroll */
 }
 
 .modal-container {

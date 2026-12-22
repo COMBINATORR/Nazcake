@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Nazcake — Кондитерская и пекарня в Атырау</title>
   <meta name="description" content="Авторские торты на заказ, изысканные пирожные, домашняя выпечка и полуфабрикаты в Атырау. Закажите с быстрой Яндекс.Доставкой на nazcake.pro!">
   <meta name="keywords" content="торты на заказ атырау, кондитерская атырау, пекарня атырау, выпечка атырау, заказать торт атырау, полуфабрикаты атырау, доставка тортов атырау, бауырсаки атырау, десерты атырау, кулинария атырау, nazcake, назкейк">
@@ -120,7 +120,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500&family=Montserrat:wght@900&family=Oswald:wght@500;700&family=SN+Pro:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
 
   <!-- CSS Stylesheet (Leaflet CSS loads lazily when #contacts is near viewport) -->
-  <link rel="stylesheet" href="style.css?v=12.8">
+  <link rel="stylesheet" href="style.css?v=12.9">
 
   <!-- Vercel Analytics -->
   <script>
@@ -132,7 +132,9 @@
   <script>
     (function () {
       // Skip brand preloader on same-session revisits
-      if (sessionStorage.getItem("nazcake_preloader_shown")) {
+      let alreadyShown = false;
+      try { alreadyShown = sessionStorage.getItem("nazcake_preloader_shown"); } catch { /* Первый показ. */ }
+      if (alreadyShown) {
         document.body.classList.remove("preloader-active");
         var style = document.createElement("style");
         style.textContent = "#page-preloader{display:none!important}";
@@ -1598,8 +1600,8 @@
           <polyline points="20 6 9 17 4 12"></polyline>
         </svg>
       </div>
-      <h3 class="success-title" data-i18n="success_title">Спасибо за заказ!</h3>
-      <p class="success-message" data-i18n="success_message">Мы отправили информацию вашему менеджеру. В ближайшее время с вами свяжутся для подтверждения заказа и деталей доставки.</p>
+      <h3 class="success-title" data-i18n="success_title">Заказ подготовлен</h3>
+      <p class="success-message" data-i18n="success_message">Нажмите «Отправить» в WhatsApp и дождитесь подтверждения от кондитерской.</p>
       <button class="btn btn-primary btn-gradient" id="close-success-btn" data-i18n="success_btn_ok">Отлично</button>
     </div>
   </div>
@@ -1994,13 +1996,8 @@
   <!-- Supabase JS Client Library (defer = download in parallel, run in order before DOMContentLoaded) -->
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Leaflet loaded lazily from app.js when contacts section approaches -->
-  <!-- Vercel Web Analytics -->
-  <script type="module">
-    import { inject } from 'https://cdn.jsdelivr.net/npm/@vercel/analytics@2.0.1/dist/index.mjs';
-    inject();
-  </script>
   <!-- JavaScript Application -->
-  <script defer src="i18n.js?v=7.1"></script>
-  <script defer src="app.js?v=12.4"></script>
+  <script defer src="i18n.js?v=7.2"></script>
+  <script defer src="app.js?v=12.5"></script>
 </body>
 </html>
