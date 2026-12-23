@@ -11,7 +11,7 @@ let win;
 const byId = id => win.document.getElementById(id);
 
 // Проверяем настоящую разметку с локальными данными, без записи заказов и сетевых запросов.
-async function start({ blockedStorage = false, client = null } = {}) {
+async function start({ blockedStorage = false, client = null, directions = false } = {}) {
   win = new JSDOM(html, {
     url: "https://example.test/",
     runScripts: "outside-only",
@@ -25,6 +25,7 @@ async function start({ blockedStorage = false, client = null } = {}) {
   win.HTMLMediaElement.prototype.load = jest.fn();
   win.console.warn = jest.fn();
   if (client) win.supabase = { createClient: () => client };
+  if (directions) win.ENV = {LOCATION_IQ_KEY: "test"};
   if (blockedStorage) {
     for (const key of ["localStorage", "sessionStorage"]) {
       Object.defineProperty(win, key, { get() { throw new Error("Хранилище отключено"); } });
@@ -44,14 +45,14 @@ test("карта не перехватывает прокрутку при на�
   await start();
   const enable = jest.fn();
   const map = {scrollWheelZoom: {enable}, invalidateSize() {}};
-  const marker = {bindPopup() {return this;}, openPopup() {}};
+  const marker = {bindPopup: jest.fn().mockReturnThis(), openPopup() {}};
   win.L = {
     Browser: {touch: true},
     map: jest.fn(() => map),
     control: {zoom: () => ({addTo() {}})},
     tileLayer: () => ({addTo: () => ({on() {}})}),
     divIcon() {},
-    marker: () => ({addTo: () => marker})
+    marker: jest.fn(() => ({addTo: () => marker}))
   };
   const el = byId("contacts-map");
   win.initContactsMap(el);
@@ -60,6 +61,54 @@ test("карта не перехватывает прокрутку при на�
   }));
   for (const type of ["mouseenter", "focusin"]) el.dispatchEvent(new win.Event(type));
   expect(enable).not.toHaveBeenCalled();
+  const point = [47.1265171, 51.9386633];
+  const url = "https://2gis.kz/geo/51.9386633,47.1265171";
+  expect(win.L.map.mock.calls[0][1].center).toEqual(point);
+  expect(win.L.marker.mock.calls[0][0]).toEqual(point);
+  const links = win.document.querySelectorAll("a.btn-dgis:not(.reviews-cta)");
+  expect(Array.from(links, link => link.href)).toEqual([url, url]);
+  for (const [lang, street] of [["ru", "Таумана Амандосова, 19"], ["kk", "Тауман Амандосов көшесі, 19"]]) {
+    win.i18n.setLanguage(lang);
+    const popup = marker.bindPopup.mock.calls.at(-1)[0];
+    expect(popup).toContain(street);
+    expect(popup).toContain(url);
+    for (const el of win.document.querySelectorAll('[data-i18n="contacts_val_address"], .ig-bio-address')) {
+      expect(el.textContent).toContain(street);
+    }
+  }
+});
+
+test("кофе стоит после новинок и до появления меню не предлагает оформить заказ", async () => {
+  await start();
+  const tabs = win.document.querySelectorAll(".catalog-tabs .tab-btn");
+  expect(Array.from(tabs).slice(0,3).map(t => t.dataset.category)).toEqual(["new","coffee","bakery"]);
+  tabs[1].click();
+  expect(tabs[1].classList.contains("active")).toBe(true);
+  const coffee = byId("cat-group-coffee");
+  expect(coffee.textContent).toContain("чашку кофе");
+  expect(coffee.querySelector(".product-card, .category-group-count, button")).toBeNull();
+  win.i18n.setLanguage("kk");
+  expect(byId("cat-group-coffee").textContent).toContain("Бір кесе");
+});
+
+test("доставка по дорогам и запасной расчёт используют новую точку", async () => {
+  await start({directions: true});
+  const requests = [];
+  win.fetch = jest.fn(async url => {
+    if (url.includes("/directions/")) {
+      requests.push(url.split("?")[0]);
+      return {ok: requests.length === 1, json: async () => ({code: "Ok", routes: [{distance: 4200, duration: 720}]})};
+    }
+    return {ok: true, json: async () => [{lat: "47.1265171", lon: "51.9386633"}]};
+  });
+  byId("delivery-address").value = "Таумана Амандосова 19";
+  byId("calc-delivery-btn").click();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(requests[0]).toContain("/driving/51.9386633,47.1265171;");
+  expect(byId("result-distance").textContent).toBe("4.2 км");
+  byId("calc-delivery-btn").click();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(byId("result-distance").textContent).toBe("0.0 км");
 });
 
 test("переход к дальнему разделу учитывает закреплённую ленту и не прокручивает страницу дважды", async () => {

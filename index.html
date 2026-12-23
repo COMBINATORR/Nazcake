@@ -13,8 +13,8 @@
   <!-- Local GEO SEO Meta Tags for Search Engines -->
   <meta name="geo.region" content="KZ-ATY">
   <meta name="geo.placename" content="Атырау, Казахстан">
-  <meta name="geo.position" content="47.124524;51.939947">
-  <meta name="ICBM" content="47.124524, 51.939947">
+  <meta name="geo.position" content="47.1265171;51.9386633">
+  <meta name="ICBM" content="47.1265171, 51.9386633">
   <meta name="yandex-locality" content="Атырау">
 
   <!-- Open Graph GEO Location Metadata -->
@@ -67,10 +67,11 @@
     "telephone": "+77783567221",
     "priceRange": "$$",
     "hasMenu": "https://nazcake.pro/#catalog",
-    "servesCuisine": ["Торты на заказ", "Пекарня", "Выпечка", "Пирожные", "Полуфабрикаты"],
+    "servesCuisine": ["Торты на заказ", "Пекарня", "Выпечка", "Пирожные", "Полуфабрикаты", "Кофе"],
+    "hasMap": "https://2gis.kz/geo/51.9386633,47.1265171",
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "ул. Балхаш 23",
+      "streetAddress": "ул. Таумана Амандосова, 19",
       "addressLocality": "Атырау",
       "addressRegion": "Атырауская область",
       "postalCode": "060000",
@@ -78,8 +79,8 @@
     },
     "geo": {
       "@type": "GeoCoordinates",
-      "latitude": 47.124524,
-      "longitude": 51.939947
+      "latitude": 47.1265171,
+      "longitude": 51.9386633
     },
     "areaServed": {
       "@type": "City",
@@ -120,7 +121,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500&family=Montserrat:wght@900&family=Oswald:wght@500;700&family=SN+Pro:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
 
   <!-- CSS Stylesheet (Leaflet CSS loads lazily when #contacts is near viewport) -->
-  <link rel="stylesheet" href="style.css?v=13.0">
+  <link rel="stylesheet" href="style.css?v=13.1">
 
   <!-- Vercel Analytics -->
   <script>
@@ -1191,6 +1192,7 @@
       <!-- Catalog Tabs -->
       <div class="catalog-tabs reveal-item">
         <button class="tab-btn tab-btn--new active" data-category="new" data-i18n="catalog_cat_new">Новинки</button>
+        <button class="tab-btn" data-category="coffee" data-i18n="catalog_cat_coffee">Кофе</button>
         <button class="tab-btn" data-category="bakery" data-i18n="catalog_cat_bakery">Хлебобулочные изделия</button>
         <button class="tab-btn" data-category="pastries" data-i18n="catalog_cat_pastries">Выпечка</button>
         <button class="tab-btn" data-category="pies" data-i18n="catalog_cat_pies">Пироги</button>
@@ -1374,7 +1376,7 @@
       <div class="contacts-layout">
         <!-- Map (Leaflet + LocationIQ / OSM, SVTL-style) -->
         <div class="contacts-map-wrapper">
-          <div id="contacts-map" class="contacts-map" role="img" aria-label="Nazcake на карте — Атырау, ул. Балхаш 23"></div>
+          <div id="contacts-map" class="contacts-map" role="region" aria-label="Nazcake — г. Атырау, ул. Таумана Амандосова, 19"></div>
         </div>
         
         <!-- Info Cards -->
@@ -1388,8 +1390,8 @@
             </div>
             <div class="info-content">
               <h4 data-i18n="contacts_lbl_address">Наш адрес</h4>
-              <p data-i18n="contacts_val_address">г. Атырау, ул. Балхаш 23</p>
-              <a href="https://2gis.kz/atyrau/firm/70000001043802585?m=51.939832%2C47.124483%2F16" target="_blank" rel="noopener noreferrer" class="btn-dgis btn-dgis-card">
+              <p data-i18n="contacts_val_address">г. Атырау, ул. Таумана Амандосова, 19</p>
+              <a href="https://2gis.kz/geo/51.9386633,47.1265171" target="_blank" rel="noopener noreferrer" class="btn-dgis btn-dgis-card">
                 <svg class="dgis-logo-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                   <circle cx="12" cy="10" r="3"></circle>
@@ -1663,7 +1665,7 @@
         <div class="ig-bio">
           <p class="ig-bio-category" data-i18n="community_biz">Cupcake Shop</p>
           <p class="ig-bio-text" data-i18n="community_bio">Дастархандарыңыз жақсылыққа және NazCake тәттілеріне толы болсын ✨<br>Шұғыл тапсырысты 2 сағатта дайындап береміз 🔥</p>
-          <p class="ig-bio-address" data-i18n="community_address">Улица Балхаш, 23. Nazcake, Atyrau</p>
+          <p class="ig-bio-address" data-i18n="community_address">ул. Таумана Амандосова, 19, Атырау</p>
           <p class="ig-bio-links">
             <a href="https://wa.me/77783567221" target="_blank" rel="noopener noreferrer">wa.me/77783567221</a>
             <span class="ig-bio-sep">·</span>
@@ -1795,7 +1797,7 @@
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
               <circle cx="12" cy="10" r="3"></circle>
             </svg>
-            <span data-i18n="contacts_val_address">г. Атырау, ул. Балхаш 23</span>
+            <span data-i18n="contacts_val_address">г. Атырау, ул. Таумана Амандосова, 19</span>
           </li>
           <li class="footer-contact-item">
             <svg class="footer-contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1812,7 +1814,7 @@
           </li>
         </ul>
         <p class="dgis-p">
-          <a href="https://2gis.kz/atyrau/firm/70000001043802585?m=51.939832%2C47.124483%2F16" target="_blank" rel="noopener noreferrer" class="btn-dgis">
+          <a href="https://2gis.kz/geo/51.9386633,47.1265171" target="_blank" rel="noopener noreferrer" class="btn-dgis">
             <svg class="dgis-logo-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
               <circle cx="12" cy="10" r="3"></circle>
@@ -1941,6 +1943,7 @@
             <select id="admin-filter-category" class="admin-select-filter">
               <option value="all" data-i18n="catalog_cat_all">Все товары</option>
               <option value="new" data-i18n="catalog_cat_new">Новинки</option>
+              <option value="coffee" data-i18n="catalog_cat_coffee">Кофе</option>
               <option value="bakery" data-i18n="catalog_cat_bakery">Хлебобулочные изделия</option>
               <option value="pastries" data-i18n="catalog_cat_pastries">Выпечка</option>
               <option value="pies" data-i18n="catalog_cat_pies">Пироги</option>
@@ -1997,7 +2000,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Leaflet loaded lazily from app.js when contacts section approaches -->
   <!-- JavaScript Application -->
-  <script defer src="i18n.js?v=7.2"></script>
-  <script defer src="app.js?v=12.6"></script>
+  <script defer src="i18n.js?v=7.3"></script>
+  <script defer src="app.js?v=12.7"></script>
 </body>
 </html>

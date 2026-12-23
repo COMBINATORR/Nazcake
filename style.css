@@ -3668,6 +3668,45 @@ body.dark-theme .catalog-tabs {
   color: #2b1810;
 }
 
+.coffee-invite {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 3vw, 32px);
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid #e6d6bb;
+  border-radius: 22px;
+  background: linear-gradient(112deg, #fffaf1, #f3e4cd);
+  color: #492913;
+}
+
+.coffee-invite svg {
+  flex: none;
+  width: clamp(44px, 7vw, 82px);
+  color: #91542d;
+}
+
+.coffee-invite h4 {
+  font: 700 clamp(1.15rem, 2vw, 1.55rem)/1.2 var(--font-title);
+  margin: 0 0 6px;
+  color: inherit;
+}
+
+.coffee-invite p {
+  margin: 0;
+  line-height: 1.55;
+  color: inherit;
+}
+
+body.dark-theme .coffee-invite {
+  background: linear-gradient(112deg, #30251e, #231b16);
+  border-color: #664d36;
+  color: #fff2de;
+}
+
+body.dark-theme .coffee-invite svg {
+  color: #edbe84;
+}
+
 .category-group-count {
   font-size: 0.85rem;
   font-weight: 800;
@@ -4266,6 +4305,15 @@ body.dark-theme .tab-btn.tab-btn--new:not(.active) {
   color: #004225;
   display: block;
   margin-bottom: 2px;
+}
+
+.nazcake-map-popup .leaflet-popup-content .map-open-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .nazcake-map-popup .leaflet-popup-tip {

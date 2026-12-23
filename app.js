@@ -2002,6 +2002,7 @@ function renderSkeletons() {
 
 const CATALOG_CATEGORY_ORDER = [
   { id: "new", i18nKey: "catalog_cat_new", defaultTitle: "Новинки" },
+  { id: "coffee", i18nKey: "catalog_cat_coffee", defaultTitle: "Кофе" },
   { id: "bakery", i18nKey: "catalog_cat_bakery", defaultTitle: "Хлебобулочные изделия" },
   { id: "pastries", i18nKey: "catalog_cat_pastries", defaultTitle: "Выпечка" },
   { id: "pies", i18nKey: "catalog_cat_pies", defaultTitle: "Пироги" },
@@ -2028,7 +2029,7 @@ function renderCatalog() {
       catProducts = products.filter(p => p.category === cat.id);
     }
 
-    if (!catProducts || catProducts.length === 0) return;
+    if (!catProducts.length && cat.id !== "coffee") return;
 
     // Group container
     const groupDiv = document.createElement("div");
@@ -2053,9 +2054,26 @@ function renderCatalog() {
     countBadge.textContent = catProducts.length;
 
     titleEl.appendChild(nameSpan);
-    titleEl.appendChild(countBadge);
+    if (catProducts.length) titleEl.appendChild(countBadge);
     headerDiv.appendChild(titleEl);
     groupDiv.appendChild(headerDiv);
+
+    // После добавления первого напитка вместо приглашения появятся обычные карточки.
+    if (cat.id === "coffee" && !catProducts.length) {
+      const invite = document.createElement("div");
+      invite.className = "coffee-invite";
+      const title = window.i18n?.t("coffee_invite") || "Загляните на чашку кофе";
+      const note = window.i18n?.t("coffee_menu_note") || "Мы уже готовим кофе в кондитерской. Меню и цены скоро появятся здесь.";
+      invite.innerHTML = `
+        <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 25h35v9a16 16 0 0 1-16 16h-3a16 16 0 0 1-16-16zM45 27h4a7 7 0 0 1 0 14h-5M6 55h48"/>
+          <path d="M19 18c4-5-4-6 0-11m9 11c5-6-5-7 0-14m9 14c4-5-4-6 0-11"/>
+        </svg>
+        <div><h4>${escapeHTML(title)}</h4><p>${escapeHTML(note)}</p></div>`;
+      groupDiv.appendChild(invite);
+      catalogGrid.appendChild(groupDiv);
+      return;
+    }
 
     // Items grid
     const gridDiv = document.createElement("div");
@@ -3857,10 +3875,6 @@ function setupDeliveryCalculator() {
   const resCost = document.getElementById("result-cost");
   const resTime = document.getElementById("result-time");
 
-  // Bakery coordinates (г. Атырау, ул. Балхаш 23)
-  const bakeryLat = 47.124524;
-  const bakeryLon = 51.939947;
-
   // Atyrau bounding box coordinates (approximate city limits)
   const atyrauBounds = {
     minLat: 46.95,
@@ -3893,7 +3907,7 @@ calcBtn.textContent = window.i18n ? window.i18n.t("delivery_btn_calculating") : 
       // Try Directions API if key is configured
       if (typeof LOCATION_IQ_KEY !== "undefined" && LOCATION_IQ_KEY && LOCATION_IQ_KEY !== "YOUR_LOCATIONIQ_API_KEY") {
         try {
-          const url = `https://us1.locationiq.com/v1/directions/driving/${bakeryLon},${bakeryLat};${lon},${lat}?key=${LOCATION_IQ_KEY}&overview=false`;
+          const url = `https://us1.locationiq.com/v1/directions/driving/${NAZCAKE_MAP_LNG},${NAZCAKE_MAP_LAT};${lon},${lat}?key=${LOCATION_IQ_KEY}&overview=false`;
           const routeResp = await fetch(url);
           if (routeResp.ok) {
             const routeData = await routeResp.json();
@@ -3910,7 +3924,7 @@ calcBtn.textContent = window.i18n ? window.i18n.t("delivery_btn_calculating") : 
       }
 
       if (!usedDirections) {
-        distance = getHaversineDistance(bakeryLat, bakeryLon, lat, lon);
+        distance = getHaversineDistance(NAZCAKE_MAP_LAT, NAZCAKE_MAP_LNG, lat, lon);
         estTime = calculateDeliveryTime(distance);
       }
 
@@ -5834,8 +5848,9 @@ async function ensureLeafletLoaded() {
 /* ============================================================
    Contacts map — Leaflet + LocationIQ / OSM (SVTL-style custom marker)
    ============================================================ */
-const NAZCAKE_MAP_LAT = 47.124524;
-const NAZCAKE_MAP_LNG = 51.939947;
+// Общая точка для метки на карте и обоих способов расчёта доставки.
+const NAZCAKE_MAP_LAT = 47.1265171;
+const NAZCAKE_MAP_LNG = 51.9386633;
 
 let contactsMapInstance = null;
 let contactsMapMarker = null;
@@ -5886,7 +5901,7 @@ function initContactsMap(el) {
   try {
     contactsMapInstance = L.map(el, {
       center: [NAZCAKE_MAP_LAT, NAZCAKE_MAP_LNG],
-      zoom: 16,
+      zoom: 17,
       zoomControl: false,
       attributionControl: false,
       scrollWheelZoom: false,
@@ -5910,7 +5925,7 @@ function initContactsMap(el) {
       popupAnchor: [0, -10],
     });
 
-    contactsMapMarker = L.marker([NAZCAKE_MAP_LAT, NAZCAKE_MAP_LNG], { icon }).addTo(contactsMapInstance);
+    contactsMapMarker = L.marker([NAZCAKE_MAP_LAT, NAZCAKE_MAP_LNG], { icon, title: "Nazcake" }).addTo(contactsMapInstance);
     updateContactsMapPopup();
 
     const refreshSize = () => {
@@ -5986,8 +6001,11 @@ function updateContactsMapPopup() {
   if (!contactsMapMarker) return;
   const addr = window.i18n
     ? window.i18n.t("contacts_val_address")
-    : "г. Атырау, ул. Балхаш 23";
-  const html = `<b>Nazcake</b><br>${escapeHTML(addr)}`;
+    : "г. Атырау, ул. Таумана Амандосова, 19";
+  const label = window.i18n?.t("contacts_open_2gis") || "Открыть в 2ГИС";
+  const url = `https://2gis.kz/geo/${NAZCAKE_MAP_LNG},${NAZCAKE_MAP_LAT}`;
+  document.getElementById("contacts-map")?.setAttribute("aria-label", `Nazcake — ${addr}`);
+  const html = `<b>Nazcake</b>${escapeHTML(addr)}<br><a class="map-open-link" href="${url}" target="_blank" rel="noopener noreferrer">${escapeHTML(label)} ↗</a>`;
   contactsMapMarker
     .bindPopup(html, {
       className: "nazcake-map-popup",
